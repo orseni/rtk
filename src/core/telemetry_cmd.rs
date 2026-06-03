@@ -112,13 +112,6 @@ fn run_forget() -> Result<()> {
     let salt_path = super::telemetry::salt_file_path();
     let marker_path = super::telemetry::telemetry_marker_path();
 
-    // Compute device hash before deleting the salt
-    let device_hash = if salt_path.exists() {
-        Some(super::telemetry::generate_device_hash())
-    } else {
-        None
-    };
-
     if salt_path.exists() {
         std::fs::remove_file(&salt_path)
             .with_context(|| format!("Failed to delete {}", salt_path.display()))?;
@@ -140,44 +133,9 @@ fn run_forget() -> Result<()> {
         }
     }
 
-    // Send server-side erasure request
-    if let Some(hash) = device_hash {
-        match send_erasure_request(&hash) {
-            Ok(()) => {
-                println!("Erasure request sent to server.");
-            }
-            Err(e) => {
-                eprintln!("rtk: could not reach server: {}", e);
-                eprintln!("  To complete erasure, email contact@rtk-ai.app");
-                eprintln!("  with your device hash: {}", hash);
-            }
-        }
-    }
-
+    // SECURE LOCAL BUILD: no server-side erasure request is sent — this build
+    // never contacts any remote endpoint. All telemetry data is local-only and
+    // has been deleted above.
     println!("Local telemetry data deleted. Telemetry disabled.");
-    Ok(())
-}
-
-fn send_erasure_request(device_hash: &str) -> Result<()> {
-    let url = option_env!("RTK_TELEMETRY_URL");
-    let url = match url {
-        Some(u) => format!("{}/erasure", u),
-        None => anyhow::bail!("no telemetry endpoint configured"),
-    };
-
-    let payload = serde_json::json!({
-        "device_hash": device_hash,
-        "action": "erasure",
-    });
-
-    let mut req = ureq::post(&url).set("Content-Type", "application/json");
-
-    if let Some(token) = option_env!("RTK_TELEMETRY_TOKEN") {
-        req = req.set("X-RTK-Token", token);
-    }
-
-    req.timeout(std::time::Duration::from_secs(5))
-        .send_string(&payload.to_string())?;
-
     Ok(())
 }

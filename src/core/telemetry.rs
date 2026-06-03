@@ -11,8 +11,10 @@ use std::sync::OnceLock;
 
 static CACHED_SALT: OnceLock<String> = OnceLock::new();
 
-const TELEMETRY_URL: Option<&str> = option_env!("RTK_TELEMETRY_URL");
-const TELEMETRY_TOKEN: Option<&str> = option_env!("RTK_TELEMETRY_TOKEN");
+// SECURE LOCAL BUILD: telemetry endpoint is hard-disabled (always None).
+// This build can NEVER be configured — not even at compile time — to contact a
+// remote server. There is no network egress of any kind. See send_ping().
+const TELEMETRY_URL: Option<&str> = None;
 const PING_INTERVAL_SECS: u64 = 23 * 3600; // 23 hours
 
 /// Send a telemetry ping if enabled and not already sent today.
@@ -139,15 +141,11 @@ fn send_ping() -> Result<(), Box<dyn std::error::Error>> {
         "meta_usage": enriched.meta_usage,
     });
 
-    let mut req = ureq::post(url).set("Content-Type", "application/json");
-
-    if let Some(token) = TELEMETRY_TOKEN {
-        req = req.set("X-RTK-Token", token);
-    }
-
-    // 2 second timeout — if server is down, we move on
-    req.timeout(std::time::Duration::from_secs(2))
-        .send_string(&payload.to_string())?;
+    // SECURE LOCAL BUILD: network transport has been removed entirely. The
+    // payload above is never transmitted anywhere (this branch is also
+    // unreachable at runtime because TELEMETRY_URL is always None). Kept inert
+    // so the surrounding stats helpers retain their callers and tests pass.
+    let _ = (url, payload);
 
     Ok(())
 }

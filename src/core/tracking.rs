@@ -259,6 +259,26 @@ impl Tracker {
             "PRAGMA journal_mode=WAL;
              PRAGMA busy_timeout=5000;",
         );
+
+        // SECURE LOCAL BUILD: this DB stores full command lines, which can contain
+        // credentials (e.g. `psql postgres://user:pass@host`, `curl -H Authorization`).
+        // Restrict it (and its WAL/SHM sidecars) to owner-only so other local users
+        // cannot read historical commands. Best-effort; ignored on non-unix.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut wal = db_path.clone().into_os_string();
+            wal.push("-wal");
+            let mut shm = db_path.clone().into_os_string();
+            shm.push("-shm");
+            for p in [
+                db_path.clone(),
+                std::path::PathBuf::from(wal),
+                std::path::PathBuf::from(shm),
+            ] {
+                let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
+            }
+        }
         conn.execute(
             "CREATE TABLE IF NOT EXISTS commands (
                 id INTEGER PRIMARY KEY,

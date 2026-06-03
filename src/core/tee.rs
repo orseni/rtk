@@ -140,6 +140,15 @@ fn write_tee_file(
 
     std::fs::write(&filepath, content).ok()?;
 
+    // SECURE LOCAL BUILD: tee files contain raw command output, which can include
+    // secrets (response bodies, tokens, connection strings). Restrict to owner-only
+    // (0600) so other local users cannot read them. Best-effort; ignored on non-unix.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&filepath, std::fs::Permissions::from_mode(0o600));
+    }
+
     // Rotate old files
     cleanup_old_files(tee_dir, max_files);
 
